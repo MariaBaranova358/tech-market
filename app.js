@@ -35,14 +35,13 @@ app.get('/', (req, res) => {
   res.render('index', { title: 'Главная' });
 });
 
-// Каталог — берём товары из БД
 // Каталог — сортировка, фильтр по категории
 app.get('/catalog', async (req, res) => {
   const { sort = 'new', category = '' } = req.query;
 
   let orderBy = 'p.created_at DESC';           // по новизне (по умолчанию)
-  if (sort === 'year')  orderBy = 'p.year DESC';
-  if (sort === 'name')  orderBy = 'p.name ASC';
+  if (sort === 'year') orderBy = 'p.year DESC';
+  if (sort === 'name') orderBy = 'p.name ASC';
   if (sort === 'price') orderBy = 'p.price ASC';
 
   let sql = `
@@ -127,8 +126,8 @@ app.post('/register',
 
     const hash = await bcrypt.hash(req.body.password, 10);
     await pool.query(
-      'INSERT INTO users (name, surname, patronymic, login, email, password) VALUES ($1,$2,$3,$4,$5,$6)',
-      [req.body.name, req.body.surname, req.body.patronymic || null, req.body.login, req.body.email, hash]
+      'INSERT INTO users (name, surname, patronymic, login, email, password, cart_data) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [req.body.name, req.body.surname, req.body.patronymic || null, req.body.login, req.body.email, hash, '[]']
     );
     res.redirect('/login');
   }
@@ -145,6 +144,164 @@ app.post('/login', async (req, res) => {
 
   req.session.user = { id: user.id, login: user.login, role: user.role, name: user.name };
   res.redirect('/');
+});
+
+// Получить корзину с полными данными о товарах
+// Прочитать корзину пользователя из БД и подтянуть товары
+async function getCart(userId) {
+  const u = await pool.query('SELECT cart_data FROM users WHERE id=$1', [userId]);
+  const cart = u.rows[0]?.cart_data || [];
+  if (!cart.length) return [];
+
+  const ids = cart.map(i => i.product_id);
+  const r = await pool.query('SELECT * FROM products WHERE id = ANY($1)', [ids]);
+
+  return cart.map(item => {
+    const p = r.rows.find(x => x.id === item.product_id);
+    if (!p) return null;
+    return { ...p, quantity: item.quantity, total: p.price * item.quantity };
+  }).filter(Boolean);
+}
+
+// Сохранить корзину в БД
+async function saveCart(userId, cart) {
+  await pool.query('UPDATE users SET cart_data=$1 WHERE id=$2', [JSON.stringify(cart), userId]);
+}
+
+app.get('/cart', async (req, res) => {
+  if (!req.session.user) return res.redirect('/login');
+
+  const cart = await getCart(req.session.user.id);
+  const total = cart.reduce((s, i) => s + Number(i.total), 0);
+
+  const flash = req.session.flash || null;
+  req.session.flash = null;
+
+  res.render('cart', { title: 'Корзина', cart, total, error: null, flash });
+});
+
+app.post('/cart/add', async (req, res) => {
+  if (!req.session.user) return res.redirect('/login');
+
+  const id = Number(req.body.product_id);
+  const userId = req.session.user.id;
+
+  const r = await pool.query('SELECT stock FROM products WHERE id=$1', [id]);
+  if (!r.rows.length || r.rows[0].stock < 1) return res.redirect('/catalog');
+  const stock = r.rows[0].stock;
+
+  // читаем корзину
+  const u = await pool.query('SELECT cart_data FROM users WHERE id=$1', [userId]);
+  const cart = u.rows[0].cart_data || [];
+
+  const item = cart.find(i => i.product_id === id);
+  if (item) {
+    if (item.quantity >= stock) {
+      req.session.flash = `На складе только ${stock} шт. этого товара`;
+    } else {
+      item.quantity++;
+    }
+  } else {
+    cart.push({ product_id: id, quantity: 1 });
+  }
+
+  await saveCart(userId, cart);
+  res.redirect('/cart');
+});
+
+// +1
+app.post('/cart/inc', async (req, res) => {
+  if (!req.session.user) return res.redirect('/login');
+
+  const id = Number(req.body.product_id);
+  const userId = req.session.user.id;
+
+  const u = await pool.query('SELECT cart_data FROM users WHERE id=$1', [userId]);
+  const cart = u.rows[0].cart_data || [];
+
+  const item = cart.find(i => i.product_id === id);
+  if (item) {
+    const r = await pool.query('SELECT stock FROM products WHERE id=$1', [id]);
+    const stock = r.rows[0].stock;
+
+    if (item.quantity >= stock) {
+      req.session.flash = `На складе только ${stock} шт. этого товара`;
+    } else {
+      item.quantity++;
+      await saveCart(userId, cart);
+    }
+  }
+
+  res.redirect('/cart');
+});
+
+// -1 (если станет 0 — удаляем)
+app.post('/cart/dec', async (req, res) => {
+  if (!req.session.user) return res.redirect('/login');
+
+  const id = Number(req.body.product_id);
+  const userId = req.session.user.id;
+
+  const u = await pool.query('SELECT cart_data FROM users WHERE id=$1', [userId]);
+  let cart = u.rows[0].cart_data || [];
+
+  const item = cart.find(i => i.product_id === id);
+  if (item) {
+    item.quantity--;
+    if (item.quantity <= 0) {
+      cart = cart.filter(i => i.product_id !== id);
+    }
+    await saveCart(userId, cart);
+  }
+
+  res.redirect('/cart');
+});
+
+app.post('/order', async (req, res) => {
+  if (!req.session.user) return res.redirect('/login');
+
+  const userId = req.session.user.id;
+  const cart = await getCart(userId);
+  if (!cart.length) return res.redirect('/cart');
+
+  // проверка пароля
+  const u = await pool.query('SELECT password FROM users WHERE id=$1', [userId]);
+  const ok = await bcrypt.compare(req.body.password || '', u.rows[0].password);
+
+  if (!ok) {
+    const total = cart.reduce((s, i) => s + Number(i.total), 0);
+    return res.render('cart', {
+      title: 'Корзина',
+      cart,
+      total,
+      error: 'Неверный пароль',
+      flash: null,
+    });
+  }
+
+  // создаём заказ
+  const order = await pool.query(
+    'INSERT INTO orders (user_id) VALUES ($1) RETURNING id',
+    [userId]
+  );
+  const orderId = order.rows[0].id;
+
+  // позиции + списание остатков
+  for (const item of cart) {
+    await pool.query(
+      'INSERT INTO order_items (order_id, product_id, quantity, price) VALUES ($1,$2,$3,$4)',
+      [orderId, item.id, item.quantity, item.price]
+    );
+    await pool.query('UPDATE products SET stock = stock - $1 WHERE id = $2', [
+      item.quantity,
+      item.id,
+    ]);
+  }
+
+  // очищаем корзину в БД
+  await saveCart(userId, []);
+
+  res.redirect('/profile');
 });
 
 app.listen(PORT, () => {

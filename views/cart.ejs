@@ -1,0 +1,70 @@
+<%- include('partials/header') %>
+
+<h1 class="mb-4">Корзина</h1>
+<% if (flash) { %>
+  <div class="alert alert-warning"><%= flash %></div>
+<% } %>
+
+<% if (cart.length === 0) { %>
+  <p>Корзина пуста. <a href="/catalog">Перейти в каталог</a></p>
+<% } else { %>
+
+  <table class="table align-middle">
+    <thead>
+      <tr>
+        <th>Товар</th>
+        <th>Цена</th>
+        <th style="width:180px;">Количество</th>
+        <th>Сумма</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% cart.forEach(item => { %>
+        <tr>
+          <td><%= item.name %></td>
+          <td><%= Number(item.price).toLocaleString('ru-RU') %> ₽</td>
+          <td>
+            <form method="POST" action="/cart/dec" style="display:inline">
+              <input type="hidden" name="product_id" value="<%= item.id %>">
+              <button class="btn btn-sm btn-outline-secondary">−</button>
+            </form>
+            <span class="mx-2"><%= item.quantity %></span>
+            <form method="POST" action="/cart/inc" style="display:inline">
+              <input type="hidden" name="product_id" value="<%= item.id %>">
+              <button class="btn btn-sm btn-outline-secondary">+</button>
+            </form>
+          </td>
+          <td><%= Number(item.total).toLocaleString('ru-RU') %> ₽</td>
+        </tr>
+      <% }) %>
+    </tbody>
+    <tfoot>
+      <tr>
+        <th colspan="3" class="text-end">Итого:</th>
+        <th><%= Number(total).toLocaleString('ru-RU') %> ₽</th>
+      </tr>
+    </tfoot>
+  </table>
+
+  <hr>
+
+  <h4>Оформление заказа</h4>
+
+  <% if (!user) { %>
+    <p>Чтобы оформить заказ, <a href="/login">войдите</a> или <a href="/register">зарегистрируйтесь</a>.</p>
+  <% } else { %>
+    <form method="POST" action="/order" class="mt-2" style="max-width:400px">
+      <div class="mb-3">
+        <label>Пароль для подтверждения</label>
+        <input type="password" name="password" class="form-control" required minlength="6">
+      </div>
+      <% if (error) { %>
+        <div class="text-danger mb-2"><%= error %></div>
+      <% } %>
+      <button class="btn btn-primary">Сформировать заказ</button>
+    </form>
+  <% } %>
+
+<% } %>
+
+<%- include('partials/footer') %>
