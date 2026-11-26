@@ -281,9 +281,9 @@ app.post('/order', async (req, res) => {
 
   // создаём заказ
   const order = await pool.query(
-    'INSERT INTO orders (user_id) VALUES ($1) RETURNING id',
-    [userId]
-  );
+  'INSERT INTO orders (user_id, status) VALUES ($1, $2) RETURNING id',
+  [userId, 'Новый']
+);
   const orderId = order.rows[0].id;
 
   // позиции + списание остатков
@@ -303,6 +303,62 @@ app.post('/order', async (req, res) => {
 
   res.redirect('/profile');
 });
+
+// ================= ЛИЧНЫЙ КАБИНЕТ =================
+
+// Страница профиля (список заказов)
+app.get('/profile', async (req, res) => {
+  if (!req.session.user) return res.redirect('/login');
+
+  const userId = req.session.user.id;
+
+  // Получаем заказы пользователя, отсортированные от новых к старым
+ const ordersRes = await pool.query(
+  'SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC, id DESC',
+  [userId]
+);
+  const orders = ordersRes.rows;
+
+  // Для каждого заказа получаем товары (наименование и количество)
+  for (let order of orders) {
+    const itemsRes = await pool.query(
+      `SELECT oi.quantity, p.name 
+       FROM order_items oi 
+       JOIN products p ON p.id = oi.product_id 
+       WHERE oi.order_id = $1`,
+      [order.id]
+    );
+    order.items = itemsRes.rows;
+  }
+
+  res.render('profile', {
+    title: 'Личный кабинет',
+    orders: orders,
+  });
+});
+
+// Удаление заказа (только если статус "Новый")
+app.post('/profile/order/delete/:id', async (req, res) => {
+  if (!req.session.user) return res.redirect('/login');
+
+  const orderId = req.params.id;
+  const userId = req.session.user.id;
+
+  // Проверяем, что заказ принадлежит пользователю и имеет статус "Новый"
+  const check = await pool.query(
+    'SELECT id FROM orders WHERE id = $1 AND user_id = $2 AND status = $3',
+    [orderId, userId, 'Новый']
+  );
+
+  if (check.rows.length > 0) {
+    // Удаляем заказ (order_items удалятся каскадно, если настроено ON DELETE CASCADE)
+    await pool.query('DELETE FROM orders WHERE id = $1', [orderId]);
+  }
+
+  res.redirect('/profile');
+});
+
+
 
 app.listen(PORT, () => {
   console.log(`http://localhost:${PORT}`);

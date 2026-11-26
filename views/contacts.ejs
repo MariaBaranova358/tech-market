@@ -1,5 +1,20 @@
 <%- include('partials/header') %>
-<h1>Контакты</h1>
-<p>Москва, ул. Техническая, 1</p>
-<p>+7 (999) 123-45-67</p>
+
+<div class="container mt-4">
+    <h2>Контакты</h2>
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <ul class="list-unstyled">
+                <li class="mb-3"><strong>Адрес:</strong> г. Владимир, ул. Тракторная, д. 42</li>
+                <li class="mb-3"><strong>Телефон:</strong> <a href="tel:+79991234567">+7 (999) 123-45-67</a></li>
+                <li class="mb-3"><strong>Email:</strong> <a href="mailto:info@tech-market.ru">info@tech-market.ru</a></li>
+            </ul>
+        </div>
+        <div class="col-md-6">
+            <!-- Замените путь на вашу картинку с картой -->
+            <img src="/img/map.png" alt="Карта проезда" class="img-fluid rounded border">
+        </div>
+    </div>
+</div>
+
 <%- include('partials/footer') %>

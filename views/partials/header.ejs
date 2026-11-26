@@ -37,6 +37,8 @@
           <% if (user) { %>
             <span class="navbar-text text-white me-2">Привет, <%= user.name %>!</span>
             <a href="/logout" class="btn btn-outline-light btn-sm">Выйти</a>
+            <a href="/profile" class="btn btn-outline-light btn-sm">Личный кабинет</a>
+
             <% } else { %>
               <a href="/login" class="btn btn-outline-light btn-sm">Авторизация</a>
               <a href="/register" class="btn btn-primary btn-sm">Регистрация</a>

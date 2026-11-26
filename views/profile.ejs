@@ -1,0 +1,45 @@
+<%- include('partials/header') %>
+
+<div class="container mt-4">
+    <h2 class="mb-4">Личный кабинет</h2>
+    <p>Добро пожаловать, <strong><%= user.name %></strong>!</p>
+
+    <h4 class="mt-5 mb-3">Мои заказы</h4>
+    
+    <% if (orders.length === 0) { %>
+        <div class="alert alert-info">У вас пока нет заказов.</div>
+    <% } else { %>
+        <% orders.forEach(order => { %>
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>
+                        Заказ №<%= order.id %> 
+                        <small class="text-muted">от <%= new Date(order.created_at).toLocaleString('ru-RU') %></small>
+                    </span>
+                    <span class="badge bg-<%= order.status === 'Новый' ? 'primary' : 'secondary' %>">
+                        <%= order.status %> <!-- Здесь выводится русский статус из БД -->
+                    </span>
+                </div>
+                <div class="card-body">
+                    <h6>Товары:</h6>
+                    <ul class="list-group list-group-flush mb-3">
+                        <% order.items.forEach(item => { %>
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <%= item.name %>
+                                <span class="badge bg-secondary rounded-pill"><%= item.quantity %> шт.</span>
+                            </li>
+                        <% }) %>
+                    </ul>
+
+                    <% if (order.status === 'Новый') { %>
+                        <form action="/profile/order/delete/<%= order.id %>" method="POST" onsubmit="return confirm('Вы уверены, что хотите удалить этот заказ?');">
+                            <button type="submit" class="btn btn-danger btn-sm">Удалить заказ</button>
+                        </form>
+                    <% } %>
+                </div>
+            </div>
+        <% }) %>
+    <% } %>
+</div>
+
+<%- include('partials/footer') %>
